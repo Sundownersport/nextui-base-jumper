@@ -7,7 +7,7 @@
   "repo_url": "https://github.com/SundownerSport/nextui-base-jumper",
   "release_filename": "Base.Jumper.pak.zip",
   "changelog": {
-    "v1.2.0": "Supports FlipBase, the new name of BaseOS for the Miyoo Flip, and fixes the update check there.",
+    "v1.2.0": "Supports FlipBase, the new name of BaseOS for the Miyoo Flip, and fixes the update check there. Uses minui-presenter 0.14.0 on all devices.",
     "v1.1.0": "Supports BaseOS for the Miyoo Flip (my355).",
     "v1.0.3": "Long messages no longer split mid-line.",
     "v1.0.2": "No longer hangs on the checking screen. Tells you when WiFi is off or the date is wrong. Safer download.",

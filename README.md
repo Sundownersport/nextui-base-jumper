@@ -19,4 +19,4 @@ Log: `.userdata/<platform>/logs/Base Jumper.txt`
 
 ## Credits
 
-Screens use [minui-presenter](https://github.com/josegonzalez/minui-presenter) (MIT, see `bin/minui-presenter.LICENSE`). The `my355` build comes from [PR #77](https://github.com/josegonzalez/minui-presenter/pull/77), until it is merged upstream.
+Screens use [minui-presenter](https://github.com/josegonzalez/minui-presenter) [0.14.0](https://github.com/josegonzalez/minui-presenter/releases/tag/0.14.0) (MIT, see `bin/minui-presenter.LICENSE`): its `h700-nextui` and `my355-nextui` builds.
