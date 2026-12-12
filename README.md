@@ -1,11 +1,11 @@
 # Base Jumper
 
-A NextUI pak that updates BaseOS over WiFi on:
+A NextUI pak that updates BaseOS and FlipBase over WiFi on:
 
 - Anbernic RG XX devices (`h700`): [BaseOS](https://github.com/pvaibhav/BaseOS)
-- the Miyoo Flip (`my355`): [BaseOS for the Miyoo Flip](https://github.com/apommel/baseos-my355)
+- the Miyoo Flip (`my355`): [FlipBase](https://github.com/apommel/FlipBase), formerly BaseOS for the Miyoo Flip.
 
-It checks for a newer BaseOS release, downloads your model's `.bosupd` to the root of the SD card, verifies it against the release's `SHA256SUMS` when there is one, and restarts. BaseOS applies the update at boot and deletes the file.
+It checks for a newer release, downloads your model's `.bosupd` to the root of the SD card, verifies it against the release's `SHA256SUMS` when there is one, and restarts. The system applies the update at boot and deletes the file.
 
 ## Install
 
@@ -13,7 +13,7 @@ Get it from the Pak Store, or download `Base.Jumper.pak.zip` from [Releases](htt
 
 ## Use
 
-Connect to WiFi, then open **Tools > Base Jumper**. Keep the device charged or plugged in while BaseOS installs the update.
+Connect to WiFi, then open **Tools > Base Jumper**. Keep the device charged or plugged in while the update installs.
 
 Log: `.userdata/<platform>/logs/Base Jumper.txt`
 

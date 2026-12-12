@@ -6,8 +6,9 @@ cd "$PAK_DIR" || exit 1
 SD_ROOT="${SDCARD_PATH:-/mnt/SDCARD}"
 LOG="${LOGS_PATH:-$SD_ROOT}/Base Jumper.txt"
 case "$PLATFORM" in
-    h700) REPO="pvaibhav/BaseOS" ;;
-    my355) REPO="apommel/baseos-my355" ;;
+    h700) REPO="pvaibhav/BaseOS" OS_NAME="BaseOS" ;;
+    # BaseOS for the Flip was renamed FlipBase; its payloads still apply on BaseOS units.
+    my355) REPO="apommel/FlipBase" OS_NAME="FlipBase" ;;
     *)
         echo "$(date '+%Y-%m-%d %H:%M:%S') unsupported platform: ${PLATFORM:-unset}" > "$LOG"
         exit 1
@@ -20,7 +21,7 @@ TMP=/tmp/baseos_updater
 PRESENTER="$PAK_DIR/bin/$PLATFORM/minui-presenter"
 
 mkdir -p "$TMP"
-rm -f "$SD_ROOT"/baseos-*.bosupd.part
+rm -f "$SD_ROOT"/baseos-*.bosupd.part "$SD_ROOT"/flipbase-*.bosupd.part
 : > "$LOG"
 
 log() {
@@ -67,8 +68,14 @@ bail() {
     exit 1
 }
 
-baseos_field() {
-    sed -n "s/^$1=//p" /etc/baseos-release 2> /dev/null | tr -d '"'
+if [ -f /etc/flipbase-release ]; then
+    RELEASE_FILE=/etc/flipbase-release FIELD_PREFIX=FLIPBASE INSTALLED_NAME="FlipBase"
+else
+    RELEASE_FILE=/etc/baseos-release FIELD_PREFIX=BASEOS INSTALLED_NAME="BaseOS"
+fi
+
+os_field() {
+    sed -n "s/^${FIELD_PREFIX}_$1=//p" "$RELEASE_FILE" 2> /dev/null | tr -d '"'
 }
 
 version_num() {
@@ -97,16 +104,16 @@ battery_ok() {
     return 0
 }
 
-INSTALLED="$(baseos_field BASEOS_VERSION)"
-TARGET="$(baseos_field BASEOS_TARGET)"
+INSTALLED="$(os_field VERSION)"
+TARGET="$(os_field TARGET)"
 log "installed ${INSTALLED:-unknown}, target ${TARGET:-unknown}"
-[ -n "$TARGET" ] || bail "Could not tell which BaseOS build this device runs, so there is nothing safe to download.\n\n$MANUAL_HELP"
+[ -n "$TARGET" ] || bail "Could not tell which $INSTALLED_NAME build this device runs, so there is nothing safe to download.\n\n$MANUAL_HELP"
 
-ask "BaseOS ${INSTALLED:-(unknown version)} is installed.\n\nCheck for a newer one?" "CHECK" || exit 0
+ask "$INSTALLED_NAME ${INSTALLED:-(unknown version)} is installed.\n\nCheck for a newer one?" "CHECK" || exit 0
 
 awk '$2 == "00000000" { found = 1 } END { exit !found }' /proc/net/route 2> /dev/null || bail "$NO_WIFI"
 
-busy_start "Checking for a BaseOS update..."
+busy_start "Checking for a $OS_NAME update..."
 timeout 30 curl -sf --connect-timeout 10 -m 20 -o "$TMP/release.json" "$API"
 RC=$?
 log "release check: curl exit $RC"
@@ -115,12 +122,12 @@ case $RC in
     6 | 7) bail "$NO_WIFI" ;;
     35 | 60) bail "Could not make a secure connection to GitHub. This usually means the date and time are wrong.\n\nSet them with the Clock tool, then try again." ;;
     28 | 124 | 143) bail "GitHub took too long to answer. Check your WiFi signal and try again." ;;
-    *) bail "Could not reach GitHub to look for a BaseOS update.\n\nMake sure WiFi is on and connected in Settings, then try again." ;;
+    *) bail "Could not reach GitHub to look for a $OS_NAME update.\n\nMake sure WiFi is on and connected in Settings, then try again." ;;
 esac
 busy_stop
 
 LATEST="$(sed -n 's/^ *"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' "$TMP/release.json" | head -n 1)"
-ASSET_LINE="$(list_assets | awk -v t="baseos-${TARGET}-" 'index($1, t) == 1 && $1 ~ /\.bosupd$/' | head -n 1)"
+ASSET_LINE="$(list_assets | awk -v t="$TARGET" '$1 ~ "^(baseos|flipbase)-" t "-.*\\.bosupd$"' | head -n 1)"
 ASSET_NAME="$(echo "$ASSET_LINE" | cut -d' ' -f1)"
 ASSET_SIZE="$(echo "$ASSET_LINE" | cut -d' ' -f2)"
 ASSET_URL="$(echo "$ASSET_LINE" | cut -d' ' -f3)"
@@ -128,7 +135,7 @@ SUMS_URL="$(list_assets | awk '$1 == "SHA256SUMS" {print $3}' | head -n 1)"
 log "latest ${LATEST:-unknown}, asset ${ASSET_NAME:-none} (${ASSET_SIZE:-?} bytes)"
 
 if [ -z "$ASSET_NAME" ] || [ -z "$ASSET_URL" ]; then
-    bail "BaseOS ${LATEST:-latest} has no update file for this model ($TARGET), so it has to be installed by hand.\n\n$MANUAL_HELP"
+    bail "$OS_NAME ${LATEST:-latest} has no update file for this model ($TARGET), so it has to be installed by hand.\n\n$MANUAL_HELP"
 fi
 
 if [ -n "$INSTALLED" ]; then
@@ -136,7 +143,7 @@ if [ -n "$INSTALLED" ]; then
     _latest="$(version_num "$LATEST")"
     if [ -n "$_have" ] && [ -n "$_latest" ] && [ "$_have" -ge "$_latest" ] 2> /dev/null; then
         log "already up to date"
-        show "BaseOS $INSTALLED is already the latest version."
+        show "$INSTALLED_NAME $INSTALLED is already the latest version."
         exit 0
     fi
 fi
@@ -144,27 +151,29 @@ fi
 FREE_MB="$(df -m "$SD_ROOT" | awk 'END {print $4}')"
 NEED_MB=$(( (${ASSET_SIZE:-0} / 1048576) + 50 ))
 if [ "${FREE_MB:-0}" -lt "$NEED_MB" ] 2> /dev/null; then
-    bail "Not enough free space for the BaseOS update: ${NEED_MB} MiB needed, ${FREE_MB} MiB free."
+    bail "Not enough free space for the $OS_NAME update: ${NEED_MB} MiB needed, ${FREE_MB} MiB free."
 fi
 
 battery_ok || bail "Please charge your device to at least 15%, or plug it in, then try again."
 
-ask "BaseOS $LATEST is available\n(you have ${INSTALLED:-an unknown version}).\n\nDownload and install it now?" "INSTALL" || {
+HAVE="an unknown version"
+[ -n "$INSTALLED" ] && HAVE="$INSTALLED_NAME $INSTALLED"
+ask "$OS_NAME $LATEST is available\n(you have $HAVE).\n\nDownload and install it now?" "INSTALL" || {
     log "cancelled"
     exit 0
 }
 
 PART="$SD_ROOT/$ASSET_NAME.part"
-busy_start "Downloading BaseOS $LATEST\n($(( ${ASSET_SIZE:-0} / 1048576 )) MiB)...\n\nPlease wait."
+busy_start "Downloading $OS_NAME $LATEST\n($(( ${ASSET_SIZE:-0} / 1048576 )) MiB)...\n\nPlease wait."
 curl -sfL --connect-timeout 10 -m 1800 -o "$PART" "$ASSET_URL"
 RC=$?
 log "download: curl exit $RC"
-[ "$RC" -eq 0 ] || bail "The BaseOS update could not be downloaded. Please try again later."
+[ "$RC" -eq 0 ] || bail "The $OS_NAME update could not be downloaded. Please try again later."
 
 GOT_SIZE="$(wc -c < "$PART" | tr -d ' ')"
 if [ -n "$ASSET_SIZE" ] && [ "$GOT_SIZE" != "$ASSET_SIZE" ]; then
     log "size mismatch: got $GOT_SIZE, want $ASSET_SIZE"
-    bail "The BaseOS update did not download completely. Please try again."
+    bail "The $OS_NAME update did not download completely. Please try again."
 fi
 
 if [ -n "$SUMS_URL" ] && command -v sha256sum > /dev/null 2>&1 && curl -sfL --connect-timeout 10 -m 20 -o "$TMP/sums" "$SUMS_URL"; then
@@ -173,7 +182,7 @@ if [ -n "$SUMS_URL" ] && command -v sha256sum > /dev/null 2>&1 && curl -sfL --co
     if [ -z "$WANT" ]; then
         log "WARNING: $ASSET_NAME is not listed in SHA256SUMS"
     elif [ "$WANT" != "$GOT" ]; then
-        bail "The downloaded BaseOS update was damaged in transit and has been deleted. Please try again."
+        bail "The downloaded $OS_NAME update was damaged in transit and has been deleted. Please try again."
     else
         log "checksum ok"
     fi
@@ -181,11 +190,11 @@ else
     log "WARNING: could not check the download (no SHA256SUMS or sha256sum)"
 fi
 
-mv "$PART" "$SD_ROOT/$ASSET_NAME" || bail "Could not save the BaseOS update to the SD card. Please try again."
+mv "$PART" "$SD_ROOT/$ASSET_NAME" || bail "Could not save the $OS_NAME update to the SD card. Please try again."
 PART=""
 sync
 busy_stop
 
 log "ready, rebooting"
-show "BaseOS $LATEST is ready to install.\n\nYour device will now restart and apply the update. Keep it plugged in or charged, and let it finish without switching it off."
+show "$OS_NAME $LATEST is ready to install.\n\nYour device will now restart and apply the update. Keep it plugged in or charged, and let it finish without switching it off."
 touch /tmp/reboot
